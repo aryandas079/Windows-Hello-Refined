@@ -26,12 +26,11 @@ def main():
     print("  7. Unregister Credential Provider")
     print("  8. Run All-in-One Installer (install.bat)")
     print("  9. Run All-in-One Uninstaller (uninstall.bat)")
-    print(" 10. Clean Lock Screen (Remove News, Fun Facts, Tips & Widgets)")
-    print(" 11. Preview Transparent Windows Hello HTML/SVG Animation")
-    print(" 12. Set Face-Absence Auto-Lock Timeout")
+    print(" 10. Preview Transparent Windows Hello HTML/SVG Animation")
+    print(" 11. Set Face-Absence Auto-Lock Timeout")
     print("  0. Exit")
 
-    choice = input("\nSelect an option [0-12]: ").strip()
+    choice = input("\nSelect an option [0-11]: ").strip()
 
     if choice == "1":
         subprocess.run([python_exe, "setup_face.py"])
@@ -61,10 +60,8 @@ def main():
         print(f"Launching uninstaller: {bat_path}")
         subprocess.run(["cmd", "/c", bat_path])
     elif choice == "10":
-        subprocess.run([python_exe, "clean_lockscreen.py"])
-    elif choice == "11":
         subprocess.run([python_exe, "ui/show_hello.py"])
-    elif choice == "12":
+    elif choice == "11":
         selected = prompt_timeout()
         save_timeout(selected)
         print(f"Auto-lock timeout saved: {label(selected)}")

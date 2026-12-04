@@ -102,14 +102,6 @@ if %errorLevel% neq 0 (
 )
 echo.
 
-:: ---------------------------------------------------------------------
-:: Lock-screen decluttering (automatic clean, no prompt)
-:: ---------------------------------------------------------------------
-echo [*] Removing lock-screen news, recommendations, and widgets...
-"%PYTHON%" "%PROJ_DIR%\clean_lockscreen.py" --clean >nul 2>&1
-echo       [SUCCESS] Clean minimal lock screen configured.
-echo.
-
 echo [*] Configure auto-lock when you are not detected...
 "%PYTHON%" "%PRESENCE_CONFIG_PY%" --interactive
 if !errorLevel! neq 0 (

@@ -38,13 +38,13 @@ The project combines low-level Windows operating system internals with modern de
 
 ## Key Features
 
-- **One-Click Installation and Removal**: Single `install.bat` sets up everything; single `uninstall.bat` cleanly removes everything.
+- **First-Time Device Bootstrap & One-Click Installation**: `first_time_setup.bat` installs all system prerequisites on a fresh Windows PC (Visual C++ Redistributable, Git, Python 3.12, `.venv`, and dependencies) and hands off to `install.bat`. `uninstall.bat` cleanly removes everything.
 - **Standard RGB Camera Support**: Works on 720p/1080p laptop webcams and USB cameras without infrared.
 - **Native Animation**: Animated eye and verified face feedback near the top of the sign-in screen. Windows may show it on the PIN page instead of the clock page.
-- **Low Light Indicator**: Displays a bold "Low lighting detected" subtitle below the eye animation when ambient illumination is insufficient.
+- **Low-Light Lock Screen Illumination**: Displays a bold "Low lighting detected" subtitle and temporarily boosts display brightness to 100% *only* on the lock screen when ambient light is low, restoring your original brightness immediately after verification without affecting desktop or video playback.
 - **Selectable Unlock Sound**: Choose between the default Windows Hello chime, Windows Unlock, Windows Notify, classic chimes, custom WAV files, or silent mode.
 - **Verified Welcome Feedback**: After a match, displays a clearly visible bold Segoe UI "Welcome, <username>" message before PIN entry.
-- **Wallpaper and Clock Maintained**: The cleanup script changes lock-screen suggestion and widget settings while retaining the selected wallpaper.
+- **Native Windows Spotlight Preserved**: Leaves Windows Spotlight, lock-screen wallpapers, and widgets untouched.
 - **Camera Verification**: DirectShow is preferred, with MSMF as fallback. The current daemon allows up to 2.5 seconds per verification request; a sub-second unlock is not guaranteed.
 - **12,500+ Dense 3D Depth Point Cloud Projection**: Projects over 12,500 continuous 3D depth points and wireframe Delaunay mesh lines across the facial manifold to compute 3D surface curvature, normal vector azimuth dispersion, and planarity ratio.
 - **RGB Liveness Checks**: Multiple image and motion heuristics attempt to detect phone screens, printed photos, and replay videos. RGB-only checks cannot guarantee spoof resistance, so keep the normal Windows PIN available. Checks include:
@@ -54,8 +54,8 @@ The project combines low-level Windows operating system internals with modern de
   - Glass mirror specular reflection detection
   - Biological hemoglobin subsurface scattering (melanin/Hb spectral absorption)
   - True 3D depth volume planarity verification (rejects flat 2D presentations)
-- **Hardware-Friendly**: Presence monitoring samples about every 3 seconds and releases the camera between samples so the webcam LED turns off.
-- **Activity-Aware Walk-Away Auto-Lock**: Locks the workstation after the configured absence timeout. Active typing or mouse input resets the timer so the PC never locks prematurely while in use.
+- **Consecutive 3s Blink & Instant Presence Detection**: Samples consecutively every 3 seconds with instant Frame-1 detection (and a Frame-2 double-take fallback for exposure settling), releasing the camera immediately after each check so the webcam LED turns off.
+- **Immediate Activity-Aware Walk-Away Auto-Lock**: Tracks continuous wall-clock absence time (filtering out sensor noise/phantom detections) and locks the workstation immediately once the configured timeout elapses. Active typing or mouse input resets the timer so the PC never locks prematurely while in use.
 - **Auto-Starts on Boot and Restart**: Automatically active when turning on your PC from shutdown or after rebooting.
 
 ---
@@ -70,23 +70,28 @@ git clone https://github.com/aryandas079/Windows-Hello-Refined.git
 cd "Windows Hello Refined"
 ```
 
-### 2. Run the All-in-One Installer
-Double-click `install.bat` (or run in an elevated command prompt):
+### 2. Run First-Time Setup or the All-in-One Installer
+On a **fresh Windows device** (without Python 3.12 or dependencies installed), double-click `first_time_setup.bat` (or run in an elevated command prompt):
+```cmd
+first_time_setup.bat
+```
+It automatically installs Visual C++ Redistributable (x64), Git, Python 3.12 (via `py` or `winget`), creates `.venv` with all packages from `requirements.txt`, verifies imports, and launches `install.bat`.
+
+If Python 3.12 and dependencies are already ready, you can run `install.bat` directly:
 ```cmd
 install.bat
 ```
 
 The installer automatically guides you through the full onboarding:
 1. **Administrator Elevation**: Prompts for UAC elevation if not already running as admin.
-2. **Environment Setup**: Verifies Python 3.10+ and automatically sets up `.venv` with `requirements.txt`.
+2. **Environment Setup**: Verifies `.venv` and all required Python packages (`opencv-python`, `numpy`, `pywin32`, `mediapipe`).
 3. **Face Biometric Enrollment**: Opens the camera setup flow for multi-angle samples and PIN enrollment.
 4. **Windows Hello PIN Setup**: Asks for your Windows Hello PIN once and encrypts it locally with Windows DPAPI.
-5. **Clean Lock Screen**: Automatically applies the lock-screen cleanup script; it is not an optional installer prompt.
-6. **Auto-Lock Timeout Configuration**: Prompts you to pick your preferred absence auto-lock duration (30s, 1m, 2m, 5m, 10m, 30m, 1hr, or Never).
-7. **Unlock Sound Preference**: Allows selecting an unlock feedback chime (with audio previews) or choosing silent mode.
-8. **Credential Provider Registration**: Registers `FaceCredentialProvider.dll` with Windows LogonUI (`regsvr32`).
-9. **Startup Tasks**: Registers `WindowsHelloRefinedDaemon` at system startup and a separate presence watcher at user logon.
-10. **Service Startup**: Launches the background daemon immediately so you are ready to use it without rebooting.
+5. **Auto-Lock Timeout Configuration**: Prompts you to pick your preferred absence auto-lock duration (30s, 1m, 2m, 5m, 10m, 30m, 1hr, or Never).
+6. **Unlock Sound Preference**: Allows selecting an unlock feedback chime (with audio previews) or choosing silent mode.
+7. **Credential Provider Registration**: Registers `FaceCredentialProvider.dll` with Windows LogonUI (`regsvr32`).
+8. **Startup Tasks**: Registers `WindowsHelloRefinedDaemon` at system startup and a separate presence watcher at user logon.
+9. **Service Startup**: Launches the background daemon immediately so you are ready to use it without rebooting.
 
 ### 3. Test It
 Press <kbd>Win</kbd> + <kbd>L</kbd> to lock your screen. Look at your camera. Keep your usual Windows PIN available if face verification or automatic entry fails.
@@ -131,9 +136,8 @@ Options:
   7. Unregister Credential Provider
   8. Run All-in-One Installer (install.bat)
   9. Run All-in-One Uninstaller (uninstall.bat)
- 10. Clean Lock Screen (Remove News, Fun Facts, Tips & Widgets)
- 11. Preview Transparent Windows Hello HTML/SVG Animation
- 12. Set Face-Absence Auto-Lock Timeout
+ 10. Preview Transparent Windows Hello HTML/SVG Animation
+ 11. Set Face-Absence Auto-Lock Timeout
   0. Exit
 ```
 
@@ -163,6 +167,12 @@ flowchart TD
 2. **Local Credential Storage**: Profiles and saved credentials use Windows DPAPI (`win32crypt.CryptProtectData`). The saved PIN is still a reusable sign-in secret, and this project does not provide the same security guarantees as certified Windows Hello face hardware.
 3. **Hardware Privacy Indicator**: During presence monitoring, the camera is opened for each approximately 3-second sample and released (`cv2.VideoCapture.release()`), so the physical camera LED is normally off between checks. Verification also opens the camera as needed.
 4. **Input-Gated Auto-Lock**: Hardware input signals (`GetLastInputInfo`) verify whether the keyboard or mouse was used recently, ensuring you are not locked out while looking down or reading.
+
+---
+
+## Known Issues
+
+- **Mobile Phone Detection (Anti-Spoofing)**: There is currently an issue with the RGB mobile phone detection method in `engine/face_engine.py`. Phone screen spoof detection may produce inconsistent results or false positives/negatives depending on camera optics, screen brightness, and ambient lighting. Keep your Windows PIN enabled as the primary secure fallback while this is being improved.
 
 ---
 
@@ -199,13 +209,14 @@ Windows Hello Refined/
 │   ├── face_detection_yunet_2023mar.onnx
 │   └── face_recognition_sface_2021dec.onnx
 ├── service/                 # Background system services
+│   ├── brightness.py        # Lock-screen-only low-light panel illumination controller
 │   ├── face_service.py      # Named pipe IPC daemon and configurable presence auto-lock
-│   ├── presence_service.py  # Interactive-user 3-second camera pulse watcher
+│   ├── presence_service.py  # Interactive-user 3-second double-take camera pulse watcher
 │   ├── presence_config.py   # Auto-lock presets and persisted timeout
 │   ├── sound_config.py      # Unlock feedback sound selector & preview engine
 │   └── session_guard.py     # Walk-away auto-lock presence monitor
-├── clean_lockscreen.py      # De-clutter utility that preserves wallpaper assets
-├── install.bat              # Single All-in-One installer (Setup + PIN + Clean + Register + Auto-Start)
+├── first_time_setup.bat     # Fresh-device bootstrapper (VC++, Git, Python 3.12, .venv)
+├── install.bat              # Single All-in-One installer (Setup + PIN + Register + Auto-Start)
 ├── manage.py                # Unified interactive CLI manager
 ├── README.md                # Documentation
 ├── requirements.txt         # Python package dependencies
