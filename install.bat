@@ -63,12 +63,24 @@ if not exist "%PYTHON%" (
         exit /b 1
     )
     echo       Installing required dependencies from requirements.txt...
-    "%PROJ_DIR%\.venv\Scripts\pip.exe" install -r "%PROJ_DIR%\requirements.txt"
+    "%PYTHON%" -m pip install -r "%PROJ_DIR%\requirements.txt"
     if !errorLevel! neq 0 (
         echo [ERROR] Failed to install dependencies.
         echo.
         pause
         exit /b 1
+    )
+) else (
+    "%PYTHON%" -c "import cv2, numpy, win32api, mediapipe" >nul 2>&1
+    if !errorLevel! neq 0 (
+        echo       Installing missing Python dependencies from requirements.txt...
+        "%PYTHON%" -m pip install -r "%PROJ_DIR%\requirements.txt"
+        if !errorLevel! neq 0 (
+            echo [ERROR] Failed to install dependencies. Run first_time_setup.bat to configure Python 3.12.
+            echo.
+            pause
+            exit /b 1
+        )
     )
 )
 echo       Python environment ready.
