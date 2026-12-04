@@ -98,10 +98,10 @@ def is_valid_face_presence(frame, face):
     if face is None:
         return False
     x, y, w, h = [int(v) for v in face[:4]]
-    if w < 50 or h < 50:
+    if w < 40 or h < 40:
         return False
     conf = float(face[-1]) if len(face) > 14 else 1.0
-    if conf < 0.65:
+    if conf < 0.55:
         return False
     H, W = frame.shape[:2]
     x1, y1 = max(0, x), max(0, y)
@@ -112,7 +112,7 @@ def is_valid_face_presence(frame, face):
     gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
     mean_lum = float(np.mean(gray))
     lap_var = float(cv2.Laplacian(gray, cv2.CV_64F).var())
-    if mean_lum < 12.0 or lap_var < 0.8:
+    if mean_lum < 5.0 or lap_var < 0.6:
         return False
     return True
 
@@ -123,8 +123,6 @@ def open_camera(index):
         camera.release()
         camera = cv2.VideoCapture(index, cv2.CAP_MSMF)
     if camera.isOpened():
-        camera.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-        camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
         camera.set(cv2.CAP_PROP_BUFFERSIZE, 1)
         return camera
     camera.release()
@@ -149,17 +147,14 @@ def run():
             delay = next_check - time.monotonic()
             if delay > 0:
                 time.sleep(delay)
+            else:
+                next_check = time.monotonic()
 
             try:
                 if timeout is None:
                     absence_start = None
                     continue
                 if is_locked():
-                    absence_start = None
-                    continue
-                if is_user_active(CHECK_INTERVAL):
-                    if absence_start is not None:
-                        log_service("User activity detected (typing/mouse); resetting absence timer.")
                     absence_start = None
                     continue
 
@@ -169,21 +164,46 @@ def run():
                     log_service("Camera unavailable; presence check skipped.")
                     continue
 
-                ok, frame = camera.read()
-                if not ok:
-                    log_service("Camera read failed; presence check skipped.")
-                    camera.release()
-                    camera = None
-                    continue
+                # Instant detection on frame 1; double-take frame 2 if frame 1 missed
+                present = False
+                sample_ok = False
+                ok1, frame1 = camera.read()
+                if ok1:
+                    sample_ok = True
+                    face1, _ = engine.detect_face(frame1)
+                    if is_valid_face_presence(frame1, face1):
+                        present = True
 
-                face, _ = engine.detect_face(frame)
+                if not present:
+                    time.sleep(0.08)
+                    ok2, frame2 = camera.read()
+                    if ok2:
+                        sample_ok = True
+                        face2, _ = engine.detect_face(frame2)
+                        if is_valid_face_presence(frame2, face2):
+                            present = True
+                        elif face2 is None:
+                            enh2 = engine.preprocess_lighting(frame2)
+                            face2_enh, _ = engine.detect_face(enh2)
+                            if is_valid_face_presence(enh2, face2_enh):
+                                present = True
+
                 camera.release()
                 camera = None
 
-                present = is_valid_face_presence(frame, face)
+                if not sample_ok:
+                    log_service("Camera read failed; presence check skipped.")
+                    continue
+
                 if present:
                     if absence_start is not None:
                         log_service("Face detected in front of screen; user presence confirmed.")
+                    absence_start = None
+                    continue
+
+                if is_user_active(CHECK_INTERVAL):
+                    if absence_start is not None:
+                        log_service("User activity detected (typing/mouse); resetting absence timer.")
                     absence_start = None
                     continue
 
@@ -193,7 +213,7 @@ def run():
                     absence_start = now
 
                 elapsed = now - absence_start
-                log_service(f"No face detected; absence duration: {elapsed:.1f}s / {timeout}s.")
+                log_service(f"No face detected (double-take); absence duration: {elapsed:.1f}s / {timeout}s.")
 
                 if elapsed >= float(timeout):
                     log_service(
@@ -203,6 +223,7 @@ def run():
                     lock_workstation()
                     absence_start = None
                     time.sleep(4.0)
+                    next_check = time.monotonic()
 
             except Exception as exc:
                 absence_start = None

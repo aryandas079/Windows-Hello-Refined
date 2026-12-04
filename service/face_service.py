@@ -158,10 +158,10 @@ class FaceDaemon:
         if face is None:
             return False
         w, h = int(face[2]), int(face[3])
-        if w < 50 or h < 50:
+        if w < 40 or h < 40:
             return False
         conf = float(face[14]) if len(face) > 14 else 1.0
-        if conf < 0.65:
+        if conf < 0.55:
             return False
         H, W = frame.shape[:2]
         x1, y1 = max(0, int(face[0])), max(0, int(face[1]))
@@ -172,7 +172,7 @@ class FaceDaemon:
         gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
         mean_lum = float(np.mean(gray))
         lap_var = float(cv2.Laplacian(gray, cv2.CV_64F).var())
-        if mean_lum < 12.0 or lap_var < 0.8:
+        if mean_lum < 5.0 or lap_var < 0.6:
             return False
         return True
 
@@ -195,6 +195,8 @@ class FaceDaemon:
             delay = next_check - time.monotonic()
             if delay > 0:
                 time.sleep(delay)
+            else:
+                next_check = time.monotonic()
             try:
                 # If standalone presence_service is running, let it handle presence to avoid camera clash
                 if self._is_presence_service_running():
@@ -207,11 +209,6 @@ class FaceDaemon:
                 if self._is_locked():
                     absence_start = None
                     continue
-                if self._is_user_active(self.presence_interval):
-                    if absence_start is not None:
-                        log_service("User activity detected (typing/mouse); resetting absence timer.")
-                    absence_start = None
-                    continue
 
                 # Do not compete with an active lock-screen verification.
                 if not self.camera_lock.acquire(False):
@@ -221,13 +218,38 @@ class FaceDaemon:
                 sample_ok = False
                 try:
                     if self.ensure_camera():
-                        ret, frame = self.camera.read()
-                        if ret:
+                        # Instant detection on frame 1; double-take frame 2 if frame 1 missed
+                        ok1, frame1 = self.camera.read()
+                        if ok1:
                             sample_ok = True
-                            face, _ = self.engine.detect_face(frame)
-                            present = self._is_valid_face_presence(frame, face)
+                            face1, _ = self.engine.detect_face(frame1)
+                            if self._is_valid_face_presence(frame1, face1):
+                                present = True
+
+                        if not present:
+                            time.sleep(0.08)
+                            ok2, frame2 = self.camera.read()
+                            if ok2:
+                                sample_ok = True
+                                face2, _ = self.engine.detect_face(frame2)
+                                if self._is_valid_face_presence(frame2, face2):
+                                    present = True
+                                elif face2 is None:
+                                    enh2 = self.engine.preprocess_lighting(frame2)
+                                    face2_enh, _ = self.engine.detect_face(enh2)
+                                    if self._is_valid_face_presence(enh2, face2_enh):
+                                        present = True
                 finally:
-                    self.release_camera()
+                    # Synchronous release so the camera LED cleanly blinks off after each 3s check
+                    cam = self.camera
+                    self.camera = None
+                    if cam is not None:
+                        try:
+                            if cam.isOpened():
+                                cam.release()
+                        except Exception:
+                            pass
+                        log_service("Camera hardware released (LED off).")
                     self.camera_lock.release()
 
                 if not sample_ok:
@@ -239,12 +261,18 @@ class FaceDaemon:
                     absence_start = None
                     continue
 
+                if self._is_user_active(self.presence_interval):
+                    if absence_start is not None:
+                        log_service("User activity detected (typing/mouse); resetting absence timer.")
+                    absence_start = None
+                    continue
+
                 now = time.monotonic()
                 if absence_start is None:
                     absence_start = now
 
                 elapsed = now - absence_start
-                log_service(f"No face detected; absence duration: {elapsed:.1f}s / {self.presence_timeout}s.")
+                log_service(f"No face detected (double-take); absence duration: {elapsed:.1f}s / {self.presence_timeout}s.")
 
                 if elapsed >= float(self.presence_timeout):
                     log_service(
@@ -258,6 +286,7 @@ class FaceDaemon:
                         pass
                     absence_start = None
                     time.sleep(4.0)
+                    next_check = time.monotonic()
             except Exception as exc:
                 absence_start = None
                 log_service("Presence monitor sample skipped: %s" % exc)
