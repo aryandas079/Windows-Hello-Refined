@@ -570,6 +570,19 @@ class FaceDaemon:
                 log_service(f"Server loop exception: {e}")
                 time.sleep(0.05)
 
+def acquire_daemon_instance():
+    """Ensure only one FaceDaemon process runs at a time."""
+    kernel32 = ctypes.windll.kernel32
+    mutex = kernel32.CreateMutexW(None, False, "Global\\WindowsHelloRefinedDaemon")
+    if not mutex:
+        return None
+    if kernel32.GetLastError() == 183:
+        kernel32.CloseHandle(mutex)
+        log_service("Another FaceDaemon instance is already running; exiting duplicate.")
+        return None
+    return mutex
+
+
 if __name__ == "__main__":
     print("=" * 68)
     print("        WINDOWS HELLO REFINED - BACKGROUND BIOMETRIC SERVICE")
@@ -577,6 +590,9 @@ if __name__ == "__main__":
     print("          GitHub:   https://github.com/aryandas079 (@aryandas079)")
     print("          LinkedIn: https://linkedin.com/in/iam-aryandas (@iam-aryandas)")
     print("=" * 68)
+    _daemon_mutex = acquire_daemon_instance()
+    if _daemon_mutex is None:
+        sys.exit(0)
     idx = int(sys.argv[1]) if len(sys.argv) > 1 else 0
     daemon = FaceDaemon(idx)
     daemon.run_server()

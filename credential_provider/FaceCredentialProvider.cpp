@@ -100,34 +100,8 @@ ULONG FaceCredentialProvider::Release()
     return cRef;
 }
 
-static void CleanAllLockScreenPolicies()
-{
-    // Remove lock screen and slideshow blocking policies in HKLM Personalization
-    HKEY hPers = NULL;
-    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Policies\\Microsoft\\Windows\\Personalization", 0, KEY_SET_VALUE, &hPers) == ERROR_SUCCESS)
-    {
-        RegDeleteValueW(hPers, L"NoLockScreen");
-        RegDeleteValueW(hPers, L"NoLockScreenSlideshow");
-        RegDeleteValueW(hPers, L"NoLockScreenCamera");
-        RegCloseKey(hPers);
-    }
-
-    // Remove Windows Spotlight blocking policies in HKLM CloudContent
-    HKEY hCloud = NULL;
-    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent", 0, KEY_SET_VALUE, &hCloud) == ERROR_SUCCESS)
-    {
-        RegDeleteValueW(hCloud, L"DisableWindowsSpotlightFeatures");
-        RegDeleteValueW(hCloud, L"ConfigureWindowsSpotlight");
-        RegDeleteValueW(hCloud, L"DisableWindowsConsumerFeatures");
-        RegDeleteValueW(hCloud, L"DisableSoftLanding");
-        RegDeleteValueW(hCloud, L"DisableThirdPartySuggestions");
-        RegCloseKey(hCloud);
-    }
-}
-
 HRESULT FaceCredentialProvider::SetUsageScenario(CREDENTIAL_PROVIDER_USAGE_SCENARIO cpus, DWORD dwFlags)
 {
-    CleanAllLockScreenPolicies();
     LogProvider(L"SetUsageScenario: scenario=%d, flags=0x%08X", cpus, dwFlags);
     if (cpus == CPUS_LOGON || cpus == CPUS_UNLOCK_WORKSTATION || cpus == CPUS_CREDUI || (int)cpus == 3 || (int)cpus == 4)
     {
