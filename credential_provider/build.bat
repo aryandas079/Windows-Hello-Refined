@@ -1,7 +1,14 @@
 @echo off
 setlocal
 
-call "D:\Visual Studio\VC\Auxiliary\Build\vcvars64.bat"
+set "VCVARS="
+if exist "D:\Visual Studio\VC\Auxiliary\Build\vcvars64.bat" set "VCVARS=D:\Visual Studio\VC\Auxiliary\Build\vcvars64.bat"
+if not defined VCVARS (
+    for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2^>nul`) do (
+        if exist "%%i\VC\Auxiliary\Build\vcvars64.bat" set "VCVARS=%%i\VC\Auxiliary\Build\vcvars64.bat"
+    )
+)
+if defined VCVARS call "%VCVARS%"
 
 echo ===================================================================
 echo        WINDOWS HELLO REFINED - CREDENTIAL PROVIDER BUILD
@@ -11,7 +18,7 @@ echo          LinkedIn: https://linkedin.com/in/iam-aryandas (@iam-aryandas)
 echo ===================================================================
 echo.
 echo Compiling Modern V2 FaceCredentialProvider.dll (x64)...
-cd /d "D:\Projects_New\Windows Hello Refined\credential_provider"
+cd /d "%~dp0"
 
 cl.exe /O2 /Oi /EHsc /std:c++17 /W3 /D_USRDLL /D_WINDLL /DUNICODE /D_UNICODE ^
     FaceCredentialProvider.cpp FaceCredential.cpp FaceOverlay.cpp dllmain.cpp ^

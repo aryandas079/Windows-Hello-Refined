@@ -1130,7 +1130,7 @@ void FaceCredential::DoVerification()
 
         // ── LOW-POWER STANDBY MONITOR ──
         // The camera is completely OFF (LED is off).
-        // Monitors user activity (mouse move, mouse click, keyboard key, spacebar) or periodic 3.0s re-scan.
+        // Monitors user activity (mouse move, mouse click, keyboard key, spacebar) or periodic 1.0s re-scan.
         GetCursorPos(&lastCursor);
         DWORD standbyStart = GetTickCount();
 
@@ -1160,7 +1160,7 @@ void FaceCredential::DoVerification()
                               ((GetAsyncKeyState(VK_DOWN) & 0x8000) != 0);
 
             DWORD elapsedStandby = GetTickCount() - standbyStart;
-            bool periodicWake = (elapsedStandby >= 5000); // Check for user every 5.0s and pulse camera LED
+            bool periodicWake = (elapsedStandby >= 1000); // Check for user every 1.0s on lock screen and pulse camera LED
 
             if (mouseMoved || mouseClicked || keyPressed || periodicWake)
             {
